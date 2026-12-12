@@ -6,6 +6,7 @@ import poster from "@/assets/poster.jpg";
 import { Countdown } from "@/components/Countdown";
 import { NameLogin } from "@/components/NameLogin";
 import { BarChart, CHART_COLORS, CumulativeChart } from "@/components/charts";
+import { Journey } from "@/components/Journey";
 import { ACTIVITIES, GYMS, ago, countsText, getBackend, tachatRanking, totalOf, useBoard, useMe, type Kid } from "@/lib/kids";
 import { hourlyTimeline } from "@/lib/timeline";
 
@@ -34,7 +35,6 @@ export function Dashboard() {
   const gyms = GYMS.filter((g) => list.some((k) => k.gym === g));
   const timeline = board ? hourlyTimeline(board.reports) : [];
   const me = kids?.find((k) => k.id === meId);
-  const myRank = ranking.find((r) => r.kid.id === meId)?.rank;
 
   // 처음엔 자기 이름으로 로그인한다. 관리자가 명단에서 뺀 이름이어도 다시 이름부터.
   if (meId === undefined) return null;
@@ -51,17 +51,9 @@ export function Dashboard() {
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-4 pb-32 sm:gap-8 sm:px-6">
-      {me && (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-full bg-cream/95 px-5 py-2.5 shadow-lg">
-          <span className="font-display text-lg sm:text-xl">
-            🎅 {me.name} 어린이 반가워!
-            {myRank && <span className="ml-2 text-berry">타찾 {myRank}등</span>}
-          </span>
-          <button onClick={() => setMe(null)} className="text-xs text-cocoa/60 underline">
-            다른 이름으로
-          </button>
-        </div>
-      )}
+      {/* 내 선물 여정 (맨 위) */}
+      {me && <Journey me={me} ranking={ranking} onSwitch={() => setMe(null)} />}
+
       {/* 포스터와 공지 */}
       <section className="grid items-center gap-5 md:grid-cols-[minmax(0,340px)_1fr] md:gap-8">
         <Image
