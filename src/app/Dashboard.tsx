@@ -5,7 +5,9 @@ import Link from "next/link";
 import poster from "@/assets/poster.jpg";
 import { Countdown } from "@/components/Countdown";
 import { NameLogin } from "@/components/NameLogin";
+import { BarChart, CHART_COLORS, CumulativeChart } from "@/components/charts";
 import { ACTIVITIES, GYMS, ago, countsText, getBackend, tachatRanking, totalOf, useBoard, useMe, type Kid } from "@/lib/kids";
+import { hourlyTimeline } from "@/lib/timeline";
 
 // 선타와 규돌프가 준비한 선물 세 가지 (문구는 공지 그대로)
 const GIFTS = [
@@ -30,6 +32,7 @@ export function Dashboard() {
   const list = kids ?? [];
   const ranking = tachatRanking(list);
   const gyms = GYMS.filter((g) => list.some((k) => k.gym === g));
+  const timeline = board ? hourlyTimeline(board.reports) : [];
   const me = kids?.find((k) => k.id === meId);
   const myRank = ranking.find((r) => r.kid.id === meId)?.rank;
 
@@ -111,6 +114,52 @@ export function Dashboard() {
         </div>
       </section>
 
+      {/* 시간대별 누적 (항목마다 한 그래프, 각자 눈금) */}
+      {timeline.length > 0 && (
+        <section aria-labelledby="timeline" className="flex flex-col gap-3">
+          <SectionTitle id="timeline">시간대별로 쌓인 선물</SectionTitle>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {ACTIVITIES.map((a) => (
+              <CumulativeChart
+                key={a.key}
+                title={a.full}
+                color={a.key === "tachat" ? CHART_COLORS.accent : CHART_COLORS.muted}
+                points={timeline.map((p) => ({ label: p.label, value: p.total[a.key] }))}
+              />
+            ))}
+          </div>
+          <details className="felt px-4 py-3 text-sm">
+            <summary className="cursor-pointer font-bold text-cocoa/70">표로 보기</summary>
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full text-center tabular-nums">
+                <thead className="text-xs text-cocoa/60">
+                  <tr>
+                    <th className="py-1 text-left font-medium">시간</th>
+                    {ACTIVITIES.map((a) => (
+                      <th key={a.key} className="py-1 font-medium">
+                        {a.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {timeline.slice(1).map((p) => (
+                    <tr key={p.range} className="border-t border-dashed border-berry/15">
+                      <td className="py-1 text-left">{p.range}</td>
+                      {ACTIVITIES.map((a) => (
+                        <td key={a.key} className={`py-1 ${p.added[a.key] ? "" : "opacity-30"}`}>
+                          +{p.added[a.key]}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+      )}
+
       <div className="grid gap-6 sm:gap-8 lg:grid-cols-[1.1fr_1fr]">
         {/* 타찾 순위 */}
         <section id="ranking" aria-labelledby="ranking-title" className="flex flex-col gap-3">
@@ -158,11 +207,11 @@ export function Dashboard() {
             <div className="felt px-4 py-4 sm:px-6">
               {!board ? (
                 <Empty>{failed ? "소식을 불러오지 못했어." : "불러오는 중…"}</Empty>
-              ) : board.recent.length === 0 ? (
+              ) : board.reports.length === 0 ? (
                 <Empty>아직 올라온 기록이 없어. 첫 소식의 주인공이 되어줘!</Empty>
               ) : (
                 <ul className="flex max-h-80 flex-col gap-1.5 overflow-y-auto">
-                  {board.recent.slice(0, 10).map((r) => (
+                  {board.reports.slice(0, 10).map((r) => (
                     <li key={r.id} className="flex items-baseline gap-2 rounded-xl bg-white/70 px-3 py-2">
                       <span className="font-bold">{r.name}</span>
                       <span className={`flex-1 ${r.tachat > 0 ? "font-bold text-berry" : "text-cocoa/80"}`}>
@@ -197,29 +246,19 @@ export function Dashboard() {
         </div>
       </div>
 
-      {/* 구역별 합계 */}
+      {/* 구역별 막대 (항목마다 한 그래프) */}
       {gyms.length > 0 && (
         <section aria-labelledby="gyms" className="flex flex-col gap-3">
           <SectionTitle id="gyms">구역별 현황</SectionTitle>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {gyms.map((g) => {
-              const members = list.filter((k) => k.gym === g);
-              return (
-                <div key={g} className="felt px-4 py-4">
-                  <p className="text-center font-display text-xl text-holly">{g}구역</p>
-                  <dl className="mt-2 grid grid-cols-4 text-center">
-                    {ACTIVITIES.map((a) => (
-                      <div key={a.key}>
-                        <dt className="text-xs text-cocoa/60">{a.label}</dt>
-                        <dd className={`font-display text-2xl tabular-nums ${a.key === "tachat" ? "text-berry" : ""}`}>
-                          {totalOf(members, a.key)}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-              );
-            })}
+            {ACTIVITIES.map((a) => (
+              <BarChart
+                key={a.key}
+                title={a.full}
+                color={a.key === "tachat" ? CHART_COLORS.accent : CHART_COLORS.muted}
+                rows={GYMS.map((g) => ({ label: `${g}구역`, value: totalOf(list.filter((k) => k.gym === g), a.key) }))}
+              />
+            ))}
           </div>
         </section>
       )}

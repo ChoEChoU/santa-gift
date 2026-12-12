@@ -17,6 +17,8 @@ export type Kid = { id: string; name: string; gym: number | null } & Counts;
 // 한 번 올린 기록
 export type Report = { id: string; kid_id: string; name: string; created_at: string } & Counts;
 
+export type Board = { kids: Kid[]; reports: Report[] };
+
 export const ZERO: Counts = { talks: 0, stops: 0, sinchat: 0, tachat: 0 };
 export const GYMS = [1, 2, 3, 4]; // 5구역은 없어졌다
 
@@ -25,7 +27,8 @@ export const GYMS = [1, 2, 3, 4]; // 5구역은 없어졌다
 // .env.local에 Supabase 주소와 키가 없으면 이 브라우저에만 저장되는 체험용 DB로 돈다.
 export interface Backend {
   demo: boolean;
-  load(): Promise<{ kids: Kid[]; recent: Report[] }>;
+  // 명단 합계와 올린 기록 전부 (최신순). 대시보드의 소식과 시간대별 그래프가 쓴다.
+  load(): Promise<Board>;
   register(name: string, gym: number): Promise<{ id: string } | { error: string }>;
   report(kidId: string, counts: Counts): Promise<string | null>;
   reportsOf(kidId: string): Promise<Report[]>;
@@ -67,12 +70,13 @@ function supabaseBackend(db: SupabaseClient): Backend {
   return {
     demo: false,
     async load() {
-      const [kids, recent] = await Promise.all([
+      // 하루짜리 이벤트라 기록이 많아야 수백 줄. Supabase가 한 번에 주는 최대치(1000줄)까지 받는다.
+      const [kids, reports] = await Promise.all([
         db.from("kid_totals").select("*").order("name"),
-        db.from("reports").select(REPORT_COLUMNS).order("created_at", { ascending: false }).limit(20),
+        db.from("reports").select(REPORT_COLUMNS).order("created_at", { ascending: false }).limit(1000),
       ]);
-      if (kids.error || recent.error) throw kids.error ?? recent.error;
-      return { kids: kids.data as Kid[], recent: (recent.data as unknown as RawReport[]).map(toReport) };
+      if (kids.error || reports.error) throw kids.error ?? reports.error;
+      return { kids: kids.data as Kid[], reports: (reports.data as unknown as RawReport[]).map(toReport) };
     },
     async register(name, gym) {
       const { data, error } = await db.from("kids").insert({ name: cleanName(name), gym }).select("id").single();
@@ -166,7 +170,7 @@ function demoBackend(): Backend {
         return { ...k, talks: sum("talks"), stops: sum("stops"), sinchat: sum("sinchat"), tachat: sum("tachat") };
       });
       kids.sort((a, b) => a.name.localeCompare(b.name, "ko"));
-      return { kids, recent: [...data.reports].sort(newest).slice(0, 20).map(withName(data)) };
+      return { kids, reports: [...data.reports].sort(newest).map(withName(data)) };
     },
     async register(name, gym) {
       const data = read();
@@ -215,7 +219,7 @@ function demoBackend(): Backend {
 
 // 대시보드용: 20초마다, 그리고 화면으로 돌아올 때마다 새로 불러온다.
 export function useBoard(everyMs = 20_000) {
-  const [board, setBoard] = useState<{ kids: Kid[]; recent: Report[] } | null>(null);
+  const [board, setBoard] = useState<Board | null>(null);
   const [failed, setFailed] = useState(false);
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
 
