@@ -1,30 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import {
-  ACTIVITIES,
-  GYMS,
-  ZERO,
-  ago,
-  countsText,
-  getBackend,
-  loadMe,
-  saveMe,
-  type Counts,
-  type Kid,
-  type Report,
-} from "@/lib/kids";
+import { useCallback, useEffect, useState } from "react";
+import { NameLogin } from "@/components/NameLogin";
+import { ACTIVITIES, ZERO, ago, countsText, getBackend, useMe, type Counts, type Kid, type Report } from "@/lib/kids";
 
-const field =
-  "w-full rounded-2xl border-2 border-berry/25 bg-white px-4 py-3 text-lg focus:border-berry focus:outline-none";
 const redButton =
   "rounded-2xl bg-berry px-5 py-3.5 font-display text-xl text-cream shadow-[0_4px_0_#7a1414] active:translate-y-0.5 active:shadow-none disabled:opacity-50";
 
-// 각자 기록 올리기. 처음엔 명단에서 내 이름을 고르고(없으면 등록), 이 브라우저가 기억한다.
+// 각자 기록 올리기. 이름으로 로그인한 사람만 올린다 (이 브라우저가 기억한다).
 export function ReportView() {
+  const [meId, setMe] = useMe();
   const [kids, setKids] = useState<Kid[] | null>(null);
-  const [meId, setMeId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
   const reload = useCallback(async () => {
@@ -37,18 +24,23 @@ export function ReportView() {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => {
-      setMeId(loadMe());
-      void reload();
-    }, 0);
+    const t = setTimeout(reload, 0);
     return () => clearTimeout(t);
   }, [reload]);
 
-  const choose = (id: string | null) => {
-    saveMe(id);
-    setMeId(id);
-  };
   const me = kids?.find((k) => k.id === meId);
+  if (meId === undefined) return null;
+  // 로그인 전이거나, 관리자가 명단에서 뺀 이름이면 다시 이름부터
+  if (meId === null || (kids && !me)) {
+    return (
+      <NameLogin
+        onDone={async (id) => {
+          await reload();
+          setMe(id);
+        }}
+      />
+    );
+  }
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 pt-4 pb-14">
@@ -58,108 +50,9 @@ export function ReportView() {
           대시보드 보기
         </Link>
       </header>
-      {!kids && <p className="text-cream/70">{failed ? "명단을 불러오지 못했어. 새로고침 해줘." : "불러오는 중…"}</p>}
-      {kids && !me && (
-        <PickName
-          kids={kids}
-          onPick={choose}
-          onRegistered={async (id) => {
-            await reload();
-            choose(id);
-          }}
-        />
-      )}
-      {kids && me && <ReportForm me={me} onChanged={reload} onNotMe={() => choose(null)} />}
+      {!me && <p className="text-cream/70">{failed ? "명단을 불러오지 못했어. 새로고침 해줘." : "불러오는 중…"}</p>}
+      {me && <ReportForm me={me} onChanged={reload} onNotMe={() => setMe(null)} />}
     </main>
-  );
-}
-
-function PickName({
-  kids,
-  onPick,
-  onRegistered,
-}: {
-  kids: Kid[];
-  onPick: (id: string) => void;
-  onRegistered: (id: string) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [gym, setGym] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const shown = kids.filter((k) => k.name.includes(query.trim()));
-
-  async function register(e: FormEvent) {
-    e.preventDefault();
-    if (!gym) return setError("구역을 골라줘.");
-    setBusy(true);
-    setError(null);
-    const result = await getBackend().register(name, gym);
-    setBusy(false);
-    if ("error" in result) setError(result.error);
-    else onRegistered(result.id);
-  }
-
-  return (
-    <div className="felt flex flex-col gap-4 px-5 py-6">
-      <p className="font-display text-2xl text-berry">너는 누구니? 🦌</p>
-      {!adding ? (
-        <>
-          <input placeholder="내 이름 찾기" value={query} onChange={(e) => setQuery(e.target.value)} className={field} />
-          {shown.length > 0 ? (
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {shown.map((k) => (
-                <li key={k.id}>
-                  <button
-                    onClick={() => onPick(k.id)}
-                    className="w-full rounded-2xl border-2 border-berry/15 bg-white px-3 py-3 text-left active:bg-berry/10"
-                  >
-                    <span className="block text-lg font-bold">{k.name}</span>
-                    {k.gym && <span className="text-xs text-cocoa/60">{k.gym}구역</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-center text-cocoa/60">{kids.length ? "찾는 이름이 없어." : "아직 명단이 비어 있어. 첫 번째로 등록해줘!"}</p>
-          )}
-          <button
-            onClick={() => {
-              setAdding(true);
-              setName(query.trim());
-            }}
-            className="text-sm font-bold text-berry underline"
-          >
-            명단에 내 이름이 없어? 새로 등록하기
-          </button>
-        </>
-      ) : (
-        <form onSubmit={register} className="flex flex-col gap-3">
-          <input required maxLength={20} placeholder="이름" value={name} onChange={(e) => setName(e.target.value)} className={field} />
-          <div className="grid grid-cols-4 gap-2">
-            {GYMS.map((g) => (
-              <button
-                key={g}
-                type="button"
-                onClick={() => setGym(g)}
-                className={`rounded-2xl border-2 py-2.5 font-display text-lg ${gym === g ? "border-holly bg-holly text-cream" : "border-holly/25 bg-white text-holly"}`}
-              >
-                {g}구역
-              </button>
-            ))}
-          </div>
-          {error && <p className="text-sm font-bold text-berry">{error}</p>}
-          <button disabled={busy} className={redButton}>
-            {busy ? "등록하는 중…" : "등록하고 시작하기"}
-          </button>
-          <button type="button" onClick={() => setAdding(false)} className="text-sm text-cocoa/60 underline">
-            명단에서 고르기
-          </button>
-        </form>
-      )}
-    </div>
   );
 }
 
@@ -202,7 +95,7 @@ function ReportForm({ me, onChanged, onNotMe }: { me: Kid; onChanged: () => Prom
           {me.gym && <p className="text-sm opacity-85">{me.gym}구역</p>}
         </div>
         <button onClick={onNotMe} className="text-sm underline opacity-85">
-          내가 아니야
+          다른 이름으로
         </button>
       </div>
 

@@ -260,6 +260,20 @@ export function saveMe(id: string | null) {
   } catch {}
 }
 
+// 지금 이 브라우저의 '나'. 처음 그릴 때는 아직 모르니 undefined, 로그인 전이면 null.
+export function useMe() {
+  const [meId, setMeId] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    const t = setTimeout(() => setMeId(loadMe()), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const setMe = useCallback((id: string | null) => {
+    saveMe(id);
+    setMeId(id);
+  }, []);
+  return [meId, setMe] as const;
+}
+
 export const totalOf = (kids: Kid[], key: Activity) => kids.reduce((sum, k) => sum + k[key], 0);
 
 // 타찾 순위. 같은 숫자는 같은 등수 (1, 2, 2, 4 …). 타찾이 0인 사람은 빠진다.

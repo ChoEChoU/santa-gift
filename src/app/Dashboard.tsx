@@ -4,7 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import poster from "@/assets/poster.jpg";
 import { Countdown } from "@/components/Countdown";
-import { ACTIVITIES, GYMS, ago, countsText, getBackend, tachatRanking, totalOf, useBoard, type Kid } from "@/lib/kids";
+import { NameLogin } from "@/components/NameLogin";
+import { ACTIVITIES, GYMS, ago, countsText, getBackend, tachatRanking, totalOf, useBoard, useMe, type Kid } from "@/lib/kids";
 
 // 선타와 규돌프가 준비한 선물 세 가지 (문구는 공지 그대로)
 const GIFTS = [
@@ -23,14 +24,41 @@ const byEffort = (a: Kid, b: Kid) =>
   b.tachat - a.tachat || b.sinchat - a.sinchat || b.stops - a.stops || b.talks - a.talks || a.name.localeCompare(b.name, "ko");
 
 export function Dashboard() {
-  const { board, failed, loadedAt } = useBoard();
+  const [meId, setMe] = useMe();
+  const { board, failed, loadedAt, refresh } = useBoard();
   const kids = board?.kids ?? null;
   const list = kids ?? [];
   const ranking = tachatRanking(list);
   const gyms = GYMS.filter((g) => list.some((k) => k.gym === g));
+  const me = kids?.find((k) => k.id === meId);
+  const myRank = ranking.find((r) => r.kid.id === meId)?.rank;
+
+  // 처음엔 자기 이름으로 로그인한다. 관리자가 명단에서 뺀 이름이어도 다시 이름부터.
+  if (meId === undefined) return null;
+  if (meId === null || (kids && !me)) {
+    return (
+      <NameLogin
+        onDone={async (id) => {
+          await refresh();
+          setMe(id);
+        }}
+      />
+    );
+  }
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-4 pb-32 sm:gap-8 sm:px-6">
+      {me && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-full bg-cream/95 px-5 py-2.5 shadow-lg">
+          <span className="font-display text-lg sm:text-xl">
+            🎅 {me.name} 어린이 반가워!
+            {myRank && <span className="ml-2 text-berry">타찾 {myRank}등</span>}
+          </span>
+          <button onClick={() => setMe(null)} className="text-xs text-cocoa/60 underline">
+            다른 이름으로
+          </button>
+        </div>
+      )}
       {/* 포스터와 공지 */}
       <section className="grid items-center gap-5 md:grid-cols-[minmax(0,340px)_1fr] md:gap-8">
         <Image
@@ -96,14 +124,20 @@ export function Dashboard() {
             ) : (
               <ol className="flex flex-col gap-2">
                 {ranking.map(({ kid, rank }) => (
-                  <li key={kid.id} className="flex items-center gap-3 rounded-2xl bg-white/80 px-3 py-2.5">
+                  <li
+                    key={kid.id}
+                    className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 ${kid.id === meId ? "bg-gold/35 ring-2 ring-gold" : "bg-white/80"}`}
+                  >
                     <span
                       className={`grid size-10 shrink-0 place-items-center rounded-full font-display text-xl ${MEDALS[rank - 1] ?? "border-2 border-berry/30 text-berry"}`}
                     >
                       {rank}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-lg font-bold">{kid.name}</span>
+                      <span className="block truncate text-lg font-bold">
+                        {kid.name}
+                        {kid.id === meId && <span className="ml-1 text-sm text-berry">(나)</span>}
+                      </span>
                       {kid.gym && <span className="text-xs text-cocoa/60">{kid.gym}구역</span>}
                     </span>
                     <span className="font-display text-3xl text-berry tabular-nums">
@@ -211,7 +245,7 @@ export function Dashboard() {
                 </thead>
                 <tbody>
                   {[...list].sort(byEffort).map((k) => (
-                    <tr key={k.id} className="bg-white/70">
+                    <tr key={k.id} className={k.id === meId ? "bg-gold/35" : "bg-white/70"}>
                       <td className="rounded-l-xl py-2 pl-3 text-left">
                         <span className="font-bold">{k.name}</span>
                         {k.gym && <span className="ml-1.5 text-xs whitespace-nowrap text-cocoa/50">{k.gym}구역</span>}
