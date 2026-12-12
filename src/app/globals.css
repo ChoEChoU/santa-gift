@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+@theme {
+  --color-pine: #163a2a;
+  --color-pine-deep: #0e281c;
+  --color-cream: #fff6e6;
+  --color-berry: #c62828;
+  --color-berry-deep: #8e1b1b;
+  --color-gold: #f4b63f;
+  --color-holly: #2f7d3a;
+  --color-cocoa: #4a2c1a;
+
+  --font-sans: var(--font-noto-kr), system-ui, sans-serif;
+  --font-display: var(--font-jua), var(--font-noto-kr), sans-serif;
+}
+
+/* 포스터처럼 짙은 솔잎색 바탕에 뜨개 무늬, 위쪽은 전구 불빛으로 따뜻하게 */
+body {
+  background-color: var(--color-pine);
+  background-image:
+    radial-gradient(ellipse 90% 40% at 50% 0%, rgb(244 182 63 / 0.22), transparent 70%),
+    radial-gradient(rgb(255 255 255 / 0.05) 1.2px, transparent 1.6px);
+  background-size:
+    100% 100%,
+    16px 16px;
+  background-attachment: fixed;
+  color: var(--color-cocoa);
+  word-break: keep-all; /* 한글을 낱글자가 아니라 낱말 단위로 줄바꿈 */
+}
+
+/* 펠트 카드: 크림색 천에 안쪽으로 박음질 선 */
+.felt {
+  position: relative;
+  border-radius: 1.5rem;
+  background: var(--color-cream);
+  box-shadow:
+    0 5px 0 rgb(0 0 0 / 0.18),
+    0 14px 28px rgb(0 0 0 / 0.22);
+}
+.felt::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 2px dashed rgb(198 40 40 / 0.35);
+  border-radius: calc(1.5rem - 7px);
+  pointer-events: none;
+}
+.felt-red {
+  background: var(--color-berry);
+  color: var(--color-cream);
+}
+.felt-red::before {
+  border-color: rgb(255 246 230 / 0.55);
+}
+.felt-green {
+  background: var(--color-holly);
+  color: var(--color-cream);
+}
+.felt-green::before {
+  border-color: rgb(255 246 230 / 0.5);
+}
+
+/* 맨 위에 걸린 전구 줄 */
+.lights {
+  height: 34px;
+  background:
+    radial-gradient(circle at 50% 70%, #ffe08a 0 5px, rgb(255 214 102 / 0.45) 6px, transparent 14px) 0 0 / 46px 34px repeat-x,
+    linear-gradient(transparent 13px, rgb(0 0 0 / 0.45) 13px 15px, transparent 15px) 0 0 / 100% 34px;
+  animation: twinkle 2.4s ease-in-out infinite alternate;
+}
+@keyframes twinkle {
+  from {
+    filter: brightness(0.85);
+  }
+  to {
+    filter: brightness(1.15) drop-shadow(0 0 6px rgb(255 214 102 / 0.7));
+  }
+}
+
+/* 내리는 눈 */
+@keyframes snow {
+  from {
+    transform: translate3d(0, -10vh, 0);
+  }
+  to {
+    transform: translate3d(var(--drift, 0px), 110vh, 0);
+  }
+}
+.flake {
+  position: fixed;
+  top: 0;
+  color: white;
+  opacity: 0.7;
+  pointer-events: none;
+  animation: snow linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lights,
+  .flake {
+    animation: none;
+  }
+  .flake {
+    display: none;
+  }
+}
