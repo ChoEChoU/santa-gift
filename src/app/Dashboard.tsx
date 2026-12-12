@@ -52,7 +52,7 @@ export function Dashboard() {
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-4 pb-32 sm:gap-8 sm:px-6">
       {/* 내 선물 여정 (맨 위) */}
-      {me && <Journey me={me} ranking={ranking} onSwitch={() => setMe(null)} />}
+      {me && <Journey me={me} kids={list} ranking={ranking} onSwitch={() => setMe(null)} />}
 
       {/* 포스터와 공지 */}
       <section className="grid items-center gap-5 md:grid-cols-[minmax(0,340px)_1fr] md:gap-8">
