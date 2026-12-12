@@ -1,89 +1,120 @@
-import type { Activity, Kid } from "@/lib/kids";
+import { countsText, type Kid } from "@/lib/kids";
 
-// 선물까지 가는 길: 말걸기 → 스탑 → 신찾 → 타찾(선물). 해낸 정거장은 불이 켜지고 규돌프가 가장 먼 곳에 서 있다.
-const STATIONS: { key: Activity; icon: string; label: string }[] = [
-  { key: "talks", icon: "💬", label: "말걸기" },
-  { key: "stops", icon: "✋", label: "스탑" },
-  { key: "sinchat", icon: "🔍", label: "신찾" },
-  { key: "tachat", icon: "🎁", label: "타찾" },
-];
+// 선물은 타찾 순위대로. 그래서 여정도 타찾 순위를 올라가는 길이다.
+// 길의 오른쪽 끝은 언제나 🎁 1등, 그 앞에 지금의 나와 바로 위 등수가 선다.
+type Step = { title: string; tachat: number; me?: boolean; gift?: boolean };
+type Ranked = { kid: Kid; rank: number }[];
 
-// 다음 목표: 순위에 오르기 → 한 등수 위로 → 1등 지키기
-function nextStep(me: Kid, ranking: { kid: Kid; rank: number }[]) {
+function plan(me: Kid, ranking: Ranked): { steps: Step[]; message: string } {
+  const values = [...new Set(ranking.map((r) => r.kid.tachat))]; // 큰 수부터 (순위가 이미 정렬돼 있다)
+  const rankOf = (v: number) => ranking.find((r) => r.kid.tachat === v)?.rank ?? 0;
+  const leader = values[0];
+
   if (me.tachat === 0) {
-    const started = me.talks + me.stops + me.sinchat > 0;
-    return started ? "타찾 1개면 선물 순위에 올라가! 🎁" : "오늘 첫 말걸기부터 시작해볼까? 💬";
+    if (leader === undefined) {
+      return {
+        steps: [{ title: "나 · 출발", tachat: 0, me: true }, { title: "1등", tachat: 1, gift: true }],
+        message: "아직 아무도 타찾이 없어. 첫 타찾이면 바로 1등! 🎁",
+      };
+    }
+    const steps: Step[] = [{ title: "나 · 순위 밖", tachat: 0, me: true }];
+    if (leader > 1) steps.push({ title: "순위 진입", tachat: 1 });
+    steps.push({ title: "1등", tachat: leader, gift: true });
+    return { steps, message: "타찾 1개면 선물 순위에 올라가! 🎁" };
   }
-  const rank = ranking.find((r) => r.kid.id === me.id)?.rank ?? 0;
+
+  const rank = rankOf(me.tachat);
   if (rank === 1) {
-    const tied = ranking.filter((r) => r.rank === 1).length > 1;
-    return tied ? "지금 공동 1등! 하나만 더 하면 단독 1등이야 🎅" : "지금 1등! 선타가 제일 먼저 찾아갈 거야 🎅";
+    if (ranking.filter((r) => r.rank === 1).length > 1) {
+      return {
+        steps: [{ title: "나 · 공동 1등", tachat: me.tachat, me: true }, { title: "단독 1등", tachat: me.tachat + 1, gift: true }],
+        message: "지금 공동 1등! 하나만 더 하면 단독 1등이야 🎅",
+      };
+    }
+    const second = values[1];
+    if (second === undefined) {
+      return { steps: [{ title: "나 · 1등", tachat: me.tachat, me: true, gift: true }], message: "지금 1등! 선타가 제일 먼저 찾아갈 거야 🎅" };
+    }
+    return {
+      steps: [{ title: `${rankOf(second)}등`, tachat: second }, { title: "나 · 1등", tachat: me.tachat, me: true, gift: true }],
+      message: `지금 1등! ${rankOf(second)}등보다 타찾 ${me.tachat - second}개 앞서 있어 🎅`,
+    };
   }
+
   // 바로 위 등수의 타찾 수까지 따라잡으면 그 등수가 된다
-  const above = ranking.filter((r) => r.kid.tachat > me.tachat).at(-1);
-  if (!above) return `지금 ${rank}등!`;
-  return `지금 ${rank}등! 타찾 ${above.kid.tachat - me.tachat}개면 ${above.rank}등까지 올라가 🛷`;
+  const above = values.filter((v) => v > me.tachat).at(-1)!;
+  const steps: Step[] = [{ title: `나 · ${rank}등`, tachat: me.tachat, me: true }];
+  if (rankOf(above) !== 1) steps.push({ title: `${rankOf(above)}등`, tachat: above });
+  steps.push({ title: "1등", tachat: leader, gift: true });
+  return { steps, message: `지금 ${rank}등! 타찾 ${above - me.tachat}개면 ${rankOf(above)}등까지 올라가 🛷` };
 }
 
-export function Journey({ me, ranking, onSwitch }: { me: Kid; ranking: { kid: Kid; rank: number }[]; onSwitch: () => void }) {
-  const furthest = STATIONS.map((s) => me[s.key] > 0).lastIndexOf(true); // 아직 아무것도 없으면 -1
-  const giftOpen = me.tachat > 0;
+export function Journey({ me, ranking, onSwitch }: { me: Kid; ranking: Ranked; onSwitch: () => void }) {
+  const { steps, message } = plan(me, ranking);
+  const meAt = steps.findIndex((s) => s.me);
+  const won = steps[meAt].gift;
 
   return (
     <section aria-labelledby="journey" className="felt flex flex-col gap-4 px-4 pt-5 pb-5 sm:px-8">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-1">
-        <h2 id="journey" className="font-display text-xl sm:text-2xl">
-          🎅 {me.name} 어린이의 선물 여정
-        </h2>
+        <div>
+          <h2 id="journey" className="font-display text-xl sm:text-2xl">
+            🎅 {me.name} 어린이의 선물 여정
+          </h2>
+          <p className="text-xs text-cocoa/60">
+            타찾 순위대로 선물! · 내 기록 {countsText(me) || "아직 없음"}
+          </p>
+        </div>
         <button onClick={onSwitch} className="text-xs text-cocoa/60 underline">
           다른 이름으로
         </button>
       </div>
 
-      <ol className="relative grid grid-cols-4 pt-8">
-        {/* 썰매 길: 정거장 가운데를 잇는다. 해낸 곳까지는 빨갛게 채운다 */}
-        <span aria-hidden className="absolute top-[3.75rem] right-[12.5%] left-[12.5%] border-t-4 border-dotted border-berry/25" />
-        {furthest > 0 && (
-          <span
-            aria-hidden
-            className="absolute top-[3.75rem] left-[12.5%] h-1 rounded-full bg-berry transition-[width] duration-700"
-            style={{ width: `${(furthest / (STATIONS.length - 1)) * 75}%` }}
-          />
-        )}
-        {STATIONS.map((s, i) => {
-          const done = me[s.key] > 0;
-          const isGift = s.key === "tachat";
+      <div role="list" aria-label="타찾 순위 여정" className="flex items-start justify-center pt-8">
+        {steps.map((s, i) => {
+          const gap = i > 0 ? s.tachat - steps[i - 1].tachat : 0;
+          const behindMe = i <= meAt; // 내 앞쪽(왼쪽)은 이미 지나온 길
           return (
-            <li key={s.key} className="relative flex flex-col items-center gap-1.5">
-              {i === Math.max(furthest, 0) && (
-                <span aria-hidden className="absolute -top-8 animate-bounce text-2xl">
-                  🦌
-                </span>
+            <div key={s.title} className={`flex items-start ${i > 0 ? "flex-1" : ""}`}>
+              {i > 0 && (
+                <div aria-hidden className="relative mt-7 flex-1 px-1">
+                  <span className={`block ${behindMe ? "h-1 rounded-full bg-berry" : "border-t-4 border-dotted border-berry/35"}`} />
+                  <span className="absolute -top-6 left-1/2 -translate-x-1/2 rounded-full bg-white px-2 py-0.5 font-display text-sm whitespace-nowrap text-berry shadow-sm">
+                    타 +{gap}
+                  </span>
+                </div>
               )}
-              <span
-                className={`relative z-10 grid size-14 place-items-center rounded-full text-2xl transition ${
-                  done
-                    ? isGift
+              <div role="listitem" className="relative flex w-20 shrink-0 flex-col items-center gap-1 sm:w-24">
+                {s.me && (
+                  <span aria-hidden className="absolute -top-8 animate-bounce text-2xl">
+                    🦌
+                  </span>
+                )}
+                <span
+                  className={`grid size-14 place-items-center rounded-full text-2xl ${
+                    s.gift && s.me
                       ? "bg-gold shadow-[0_0_0_4px_#fff6e6,0_0_18px_6px_rgb(244_182_63/0.75)]"
-                      : "bg-berry shadow-[0_0_0_4px_#fff6e6]"
-                    : "border-2 border-dashed border-berry/30 bg-white"
-                }`}
-              >
-                {/* 아직 못 간 정거장은 그림만 흐리게 (원은 불투명해서 뒤의 길이 비치지 않는다) */}
-                <span className={done ? "" : "opacity-50 grayscale"}>{s.icon}</span>
-              </span>
-              <span className={`text-xs sm:text-sm ${done ? "font-bold" : "text-cocoa/50"}`}>{s.label}</span>
-              <span className={`font-display text-2xl leading-none ${isGift && done ? "text-berry" : ""} ${done ? "" : "text-cocoa/40"}`}>
-                {me[s.key]}
-              </span>
-            </li>
+                      : s.me
+                        ? "bg-berry shadow-[0_0_0_4px_#fff6e6]"
+                        : s.gift
+                          ? "border-2 border-dashed border-gold bg-gold/15"
+                          : "border-2 border-dashed border-berry/30 bg-white"
+                  }`}
+                >
+                  {/* 앞쪽 목표는 🎯, 내 뒤에서 쫓아오는 등수는 🏃 */}
+                  {s.gift ? "🎁" : s.me ? "🛷" : i < meAt ? "🏃" : "🎯"}
+                </span>
+                <span className={`text-center text-xs leading-tight sm:text-sm ${s.me ? "font-bold" : "text-cocoa/70"}`}>{s.title}</span>
+                <span className={`font-display text-xl leading-none ${s.me ? "text-berry" : "text-cocoa/60"}`}>타 {s.tachat}</span>
+              </div>
+            </div>
           );
         })}
-      </ol>
+      </div>
 
       {/* 규돌프의 한마디 (다음 목표) */}
-      <p className={`rounded-2xl px-4 py-3 text-center font-display text-lg leading-snug text-balance sm:text-xl ${giftOpen ? "bg-gold/30 text-cocoa" : "bg-berry/10 text-berry"}`}>
-        🦌 {nextStep(me, ranking)}
+      <p className={`rounded-2xl px-4 py-3 text-center font-display text-lg leading-snug text-balance sm:text-xl ${won ? "bg-gold/30 text-cocoa" : "bg-berry/10 text-berry"}`}>
+        🦌 {message}
       </p>
     </section>
   );
